@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Chat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        .chat-container { display: flex; height: 90vh; }
+        .rooms-panel { width: 25%; border-right: 1px solid #ccc; padding: 10px; }
+        .chat-panel { width: 75%; padding: 10px; display: flex; flex-direction: column; }
+        #messages { flex-grow: 1; border: 1px solid #eee; overflow-y: scroll; padding: 10px; margin-bottom: 10px;}
+        .msg-item { margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+    <h2>Hello, {{ username }}! <a href="{{ url_for('logout') }}" style="font-size: small">Log out</a></h2>
+    
+    <div class="chat-container">
+        <div class="rooms-panel">
+            <h3>Your rooms</h3>
+            <ul id="room-list">
+                {% for room in rooms %}
+                    <li><button onclick="joinRoom('{{ room.name }}')">{{ room.name }}</button></li>
+                {% endfor %}
+            </ul>
+            <hr>
+            <h4>Create a room</h4>
+            <input type="text" id="new-room-name" placeholder="Name">
+            <button onclick="createRoom()">Create</button>
+            <hr>
+            <h4>Invite</h4>
+            <input type="text" id="invite-username" placeholder="Username">
+            <button onclick="inviteUser()">Invite</button>
+        </div>
+
+        <div class="chat-panel">
+            <h3 id="current-room-label">Choose a room</h3>
+            <div id="messages"></div>
+            <div>
+                <input type="text" id="msg-input" placeholder="Msg..." style="width: 80%">
+                <button onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        var socket = io();
+        var currentRoom = null;
+
+        socket.on('message', function(data) {
+            var p = document.createElement('div');
+            p.className = 'msg-item';
+            p.innerHTML = `<span style="color:${data.color}"><b>${data.username}</b></span>: ${data.msg}`;
+            document.getElementById('messages').appendChild(p);
+            var msgDiv = document.getElementById('messages');
+            msgDiv.scrollTop = msgDiv.scrollHeight;
+        });
+
+        socket.on('error', function(data) {
+            alert("Error: " + data.msg);
+        });
+
+        socket.on('room_created', function(data) {
+            location.reload();
+        });
+        
+        socket.on('invitation_success', function(data) {
+            alert(data.msg);
+        });
+
+        function joinRoom(roomName) {
+            if (currentRoom) {
+                socket.emit('leave', {'room': currentRoom});
+            }
+            currentRoom = roomName;
+            document.getElementById('current-room-label').innerText = "Room: " + roomName;
+            document.getElementById('messages').innerHTML = '';
+            socket.emit('join', {'room': roomName});
+        }
+
+        function sendMessage() {
+            var input = document.getElementById('msg-input');
+            var msg = input.value;
+            if (msg && currentRoom) {
+                socket.emit('text_message', {'room': currentRoom, 'msg': msg});
+                input.value = '';
+            } else {
+                alert("Select a room and enter text.");
+            }
+        }
+
+        function createRoom() {
+            var name = document.getElementById('new-room-name').value;
+            if(name) socket.emit('create_room', {'room_name': name});
+        }
+
+        function inviteUser() {
+            var user = document.getElementById('invite-username').value;
+            if(user && currentRoom) {
+                socket.emit('invite_user', {'username': user, 'room_name': currentRoom});
+            } else {
+                alert("First, enter the room (you must be the owner).");
+            }
+        }
+    </script>
+</body>
+</html>
